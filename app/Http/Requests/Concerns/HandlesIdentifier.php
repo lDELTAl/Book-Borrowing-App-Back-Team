@@ -8,28 +8,29 @@ trait HandlesIdentifier
 {
     // يُستدعى من prepareForValidation: يعمل قبل التحقق، فيرى الـ Validator القيمة النظيفة
     protected function normalizeIdentifier(): void
-{
-    $value = $this->input('phone_or_email');
+    {
+        $value = $this->input('phone_or_email');
 
-    if (! is_string($value)) {
-        return; // قيمة غير نصية: نتركها ليرفضها التحقق
+        if (! is_string($value)) {
+            return; // قيمة غير نصية: نتركها ليرفضها التحقق
+        }
+
+        $value = trim($value);
+
+        // الفرونت يرسل phone_or_email فقط بدون type: نستنتجه من القيمة (وجود @ يعني بريداً)
+        // وإذا أرسل type صراحةً نحترمه كما هو
+        if (! $this->filled('type')) {
+            $this->merge(['type' => str_contains($value, '@') ? 'email' : 'phone']);
+        }
+
+        if ($this->input('type') === 'phone') {
+            $value = $this->toWesternDigits($value);
+        } elseif ($this->input('type') === 'email') {
+            $value = mb_strtolower($value); // يمنع تكرار الحساب بأحرف كبيرة/صغيرة
+        }
+
+        $this->merge(['phone_or_email' => $value]);
     }
-
-    $value = trim($value);
-
-    // الفرونت لا يرسل type: نستنتجه من القيمة. وجود @ يعني بريداً، وغير ذلك هاتفاً
-    if (! $this->filled('type')) {
-        $this->merge(['type' => str_contains($value, '@') ? 'email' : 'phone']);
-    }
-
-    if ($this->input('type') === 'phone') {
-        $value = $this->toWesternDigits($value);
-    } elseif ($this->input('type') === 'email') {
-        $value = mb_strtolower($value);
-    }
-
-    $this->merge(['phone_or_email' => $value]);
-}
 
     // قواعد الصيغة فقط. الوحدية (unique) تضيفها RegisterRequest لأن الدخول لا يحتاجها
     protected function identifierRules(): array
