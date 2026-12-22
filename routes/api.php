@@ -6,5 +6,3 @@
 require __DIR__.'/api/auth.php';   // تذكرة الهوية والمصادقة
 require __DIR__.'/api/books.php';  // تذكرة التصنيفات والكتب
 require __DIR__.'/api/orders.php';
-
-// شريكك يضيف هنا سطر require لملف مساراته (مثلاً orders.php)

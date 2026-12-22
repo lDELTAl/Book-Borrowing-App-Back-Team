@@ -14,6 +14,7 @@ class BookResource extends JsonResource
             'id' => $this->id,
             'title' => $this->title,
             'author' => $this->author,
+            'category_id' => $this->category_id,
             'category' => $this->category ? (new CategoryResource($this->category))->resolve() : null,
             'quantity' => $this->quantity,
             'price' => (float) $this->price, // الـ Model يعطي نصاً "25.00" والفرونت يريد رقماً

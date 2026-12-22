@@ -20,7 +20,9 @@ class StoreBookRequest extends FormRequest
             // نفس العنوان مع نفس المؤلف مكرر (يطابق القيد unique(title, author) في قاعدة البيانات)
             'title' => [
                 'required', 'string', 'max:255',
-                Rule::unique('books', 'title')->where('author', $this->input('author')),
+                Rule::unique('books', 'title')
+                    ->where('author', $this->input('author'))
+                    ->whereNull('deleted_at'),
             ],
             'author' => ['required', 'string', 'max:255'],
             'category_id' => ['required', 'integer', Rule::exists('categories', 'id')],

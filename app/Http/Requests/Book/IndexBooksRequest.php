@@ -15,8 +15,17 @@ class IndexBooksRequest extends FormRequest
 
     public function rules(): array
     {
+        $categoryRules = ['nullable', 'string', 'max:100'];
+        $category = $this->input('category');
+
+        if (is_string($category) && $category !== '' && strcasecmp($category, 'All') !== 0) {
+            $categoryRules[] = Rule::exists('categories', 'name');
+        }
+
         return [
-            'category' => ['nullable', 'string', 'max:100', Rule::exists('categories', 'name')],
+            'search' => ['nullable', 'string', 'max:100'],
+            'category' => $categoryRules,
+            'category_id' => ['nullable', 'integer', Rule::exists('categories', 'id')],
             'page' => ['nullable', 'integer', 'min:1'],
             // حد أقصى 100 حتى لا يطلب أحدهم كل الكتب دفعة واحدة
             'limit' => ['nullable', 'integer', 'min:1', 'max:100'],
@@ -27,6 +36,7 @@ class IndexBooksRequest extends FormRequest
     {
         return [
             'category.exists' => 'The selected category does not exist',
+            'category_id.exists' => 'The selected category does not exist',
             'limit.max' => 'The limit may not be greater than 100',
         ];
     }

@@ -17,4 +17,6 @@ Route::middleware('auth:sanctum')->group(function () {
 // صاحب المكتبة فقط: توثيق (auth:sanctum) ثم فحص الدور (admin). الترتيب مهم
 Route::middleware(['auth:sanctum', 'admin'])->prefix('admin')->group(function () {
     Route::post('books', [BookController::class, 'store']);
+    Route::patch('books/{book}', [BookController::class, 'update'])->whereNumber('book');
+    Route::delete('books/{book}', [BookController::class, 'destroy'])->whereNumber('book');
 });
