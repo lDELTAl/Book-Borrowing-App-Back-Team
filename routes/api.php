@@ -1,8 +1,8 @@
 <?php
 
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Route;
+// كل تذكرة لها ملف مسارات خاص، وهنا فقط نحمّلها. هذا يمنع تضارب الدمج بين مسارات كل مهندس
+// الملف يُحمَّل من bootstrap/app.php فيرث البادئة /api تلقائياً
 
-Route::get('/user', function (Request $request) {
-    return $request->user();
-})->middleware('auth:sanctum');
+require __DIR__.'/api/auth.php';   // تذكرة الهوية والمصادقة
+require __DIR__.'/api/books.php';  // تذكرة التصنيفات والكتب
+require __DIR__.'/api/orders.php';
