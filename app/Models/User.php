@@ -14,7 +14,7 @@ class User extends Authenticatable
 
     // role غير موجود هنا عمداً: لو كان قابلاً للتعبئة الجماعية لاستطاع أي مستعير
     // إرسال role=1 مع طلب التسجيل وصار صاحب مكتبة. الدور يُحدَّد بالكود فقط
-    protected $fillable = ['name', 'phone', 'email', 'university', 'password'];
+    protected $fillable = ['name', 'phone', 'email', 'password'];
 
     protected $hidden = ['password'];
 

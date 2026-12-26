@@ -16,7 +16,6 @@ class UserResource extends JsonResource
             'phone' => $this->phone,
             'email' => $this->email,
             'role' => $this->role->key(), // reader أو admin
-            'university' => $this->university,
             'created_at' => $this->created_at?->toIso8601ZuluString(), // بصيغة 2026-12-11T18:40:00Z
         ];
     }

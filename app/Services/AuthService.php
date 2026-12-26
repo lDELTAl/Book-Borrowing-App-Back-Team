@@ -28,7 +28,6 @@ class AuthService
                 $user = new User([
                     'name' => $data['name'],
                     $this->columnFor($data['type']) => $data['phone_or_email'],
-                    'university' => $data['university'] ?? null,
                     'password' => $data['password'], // يُشفَّر تلقائياً بالـ cast
                 ]);
                 $user->role = UserRole::Borrower; // الدور بالكود فقط، وليس من الطلب

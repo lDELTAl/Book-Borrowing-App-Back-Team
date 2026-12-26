@@ -31,8 +31,14 @@ class StoreOrderRequest extends FormRequest
             'notes' => ['nullable', 'string', 'max:2000'],
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
-            // معلومات الدفع شكلية: طريقة فقط (الافتراضي cash)
+            // الافتراضي cash
             'payment_method' => ['nullable', Rule::in(['cash', 'sham_cash'])],
+            // رمز التحويل: إلزامي مع sham_cash ويُتجاهل مع غيره
+            'transaction_reference' => [
+                'exclude_unless:payment_method,sham_cash',
+                'required', 'string', 'max:100',
+                Rule::unique('orders', 'transaction_reference'),
+            ],
         ];
     }
 
@@ -47,6 +53,8 @@ class StoreOrderRequest extends FormRequest
             'items.*.return_date.required' => 'A return date is required for every book',
             'items.*.return_date.date_format' => 'The return date must be in the format YYYY-MM-DD',
             'items.*.return_date.after' => 'The return date must be after today',
+            'transaction_reference.required' => 'The transaction reference is required for sham_cash',
+            'transaction_reference.unique' => 'This transaction reference has already been used',
             'payment_method.in' => 'The payment method must be cash or sham_cash',
         ];
     }

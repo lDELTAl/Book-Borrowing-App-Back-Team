@@ -9,6 +9,7 @@ use App\Models\Book;
 use App\Models\Order;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -20,50 +21,62 @@ class OrderService
     // التحقق من الكمية هنا "فحص توفر" فقط: المخزون لا ينقص إلا عند "تم الإرسال"
     public function create(User $user, array $data): Order
     {
-        return DB::transaction(function () use ($user, $data) {
-            $items = array_values($data['items']);
-            $books = Book::whereIn('id', array_column($items, 'book_id'))->get()->keyBy('id');
+        try {
+            return DB::transaction(function () use ($user, $data) {
+                $items = array_values($data['items']);
+                $books = Book::whereIn('id', array_column($items, 'book_id'))->get()->keyBy('id');
 
-            $errors = [];
-            foreach ($items as $index => $item) {
-                $book = $books->get($item['book_id']);
+                $errors = [];
+                foreach ($items as $index => $item) {
+                    $book = $books->get($item['book_id']);
 
-                if ($book === null) {
-                    $errors["items.$index.book_id"] = 'One of the selected books does not exist';
-                } elseif ($book->quantity < $item['quantity']) {
-                    $errors["items.$index.quantity"] = "Only {$book->quantity} copies of \"{$book->title}\" are available";
+                    if ($book === null) {
+                        $errors["items.$index.book_id"] = 'One of the selected books does not exist';
+                    } elseif ($book->quantity < $item['quantity']) {
+                        $errors["items.$index.quantity"] = "Only {$book->quantity} copies of \"{$book->title}\" are available";
+                    }
                 }
-            }
 
-            if ($errors !== []) {
-                throw ValidationException::withMessages($errors);
-            }
+                if ($errors !== []) {
+                    throw ValidationException::withMessages($errors);
+                }
 
-            $order = new Order([
-                'user_id' => $user->id,
-                'payment_method' => ($data['payment_method'] ?? 'cash') === 'sham_cash' ? PaymentMethod::ShamCash : PaymentMethod::Cash,
-                'delivery_location' => $data['delivery_location'],
-                'latitude' => $data['latitude'] ?? null,
-                'longitude' => $data['longitude'] ?? null,
-                'notes' => $data['notes'] ?? null,
-            ]);
-            // status و payment_status غير قابلين للتعبئة الجماعية عمداً، فنضبطهما بكود صريح
-            $order->forceFill([
-                'status' => OrderStatus::Preparing,
-                'payment_status' => PaymentStatus::Unpaid,
-            ])->save();
-
-            foreach ($items as $item) {
-                $order->items()->create([
-                    'book_id' => $item['book_id'],
-                    'quantity' => $item['quantity'],
-                    'return_date' => $item['return_date'],
-                    'price_at_order' => $books[$item['book_id']]->price,
+                $order = new Order([
+                    'user_id' => $user->id,
+                    'payment_method' => ($data['payment_method'] ?? 'cash') === 'sham_cash' ? PaymentMethod::ShamCash : PaymentMethod::Cash,
+                    'delivery_location' => $data['delivery_location'],
+                    'latitude' => $data['latitude'] ?? null,
+                    'longitude' => $data['longitude'] ?? null,
+                    'notes' => $data['notes'] ?? null,
                 ]);
+                // status و payment_status غير قابلين للتعبئة الجماعية عمداً، فنضبطهما بكود صريح
+                $order->forceFill([
+                    'status' => OrderStatus::Preparing,
+                    'payment_status' => PaymentStatus::Unpaid,
+                    'transaction_reference' => $data['transaction_reference'] ?? null,
+                ])->save();
+
+                foreach ($items as $item) {
+                    $order->items()->create([
+                        'book_id' => $item['book_id'],
+                        'quantity' => $item['quantity'],
+                        'return_date' => $item['return_date'],
+                        'price_at_order' => $books[$item['book_id']]->price,
+                    ]);
+                }
+
+                return $order->load('items.book');
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            // طلبان بنفس الرمز بنفس اللحظة: قيد unique بالقاعدة يرفض الثاني
+            if (! str_contains($e->getMessage(), 'transaction_reference')) {
+                throw $e;
             }
 
-            return $order->load('items.book');
-        });
+            throw ValidationException::withMessages([
+                'transaction_reference' => 'This transaction reference has already been used',
+            ]);
+        }
     }
 
     // طلبات مستعير واحد، الأحدث أولاً (يخدم الفهرس user_id, created_at)
