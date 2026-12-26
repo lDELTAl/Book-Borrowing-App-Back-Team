@@ -78,6 +78,7 @@ class OrderPaymentTest extends TestCase
         $this->patchJson("/api/admin/orders/{$id}/status", ['status' => 'cancelled'])
             ->assertOk()
             ->assertJsonPath('data.status', 'cancelled');
+        $this->assertDatabaseHas('books', ['id' => $book->id, 'quantity' => 3]);
         $this->getJson('/api/admin/orders')->assertOk()->assertJsonCount(0, 'data');
 
         $this->app['auth']->forgetGuards();
@@ -96,10 +97,14 @@ class OrderPaymentTest extends TestCase
         $this->actAs(UserRole::Owner, '0992222222');
         $url = "/api/admin/orders/{$id}/status";
         $this->patchJson($url, ['status' => 'sent'])->assertOk();
+        $this->assertDatabaseHas('books', ['id' => $book->id, 'quantity' => 1]);
         $this->patchJson($url, ['status' => 'received'])->assertOk();
         $this->patchJson($url, ['status' => 'returned'])
             ->assertOk()
             ->assertJsonPath('data.status', 'returned');
+        $this->assertDatabaseHas('books', ['id' => $book->id, 'quantity' => 3]);
+        $this->patchJson($url, ['status' => 'returned'])->assertStatus(409);
+        $this->assertDatabaseHas('books', ['id' => $book->id, 'quantity' => 3]);
 
         $this->getJson('/api/admin/orders')->assertOk()->assertJsonCount(0, 'data');
 
@@ -119,6 +124,29 @@ class OrderPaymentTest extends TestCase
 
         $this->assertDatabaseCount('orders', 0);
         $this->assertDatabaseCount('order_items', 0);
+    }
+
+    public function test_rejected_payment_cancels_order_and_restores_deducted_stock_once(): void
+    {
+        $book = $this->createBook();
+        $this->actAs(UserRole::Borrower, '0991111111');
+        $id = $this->postJson('/api/orders', $this->payload($book))->json('data.id');
+
+        $this->actAs(UserRole::Owner, '0992222222');
+        $this->patchJson("/api/admin/orders/{$id}/status", ['status' => 'sent'])
+            ->assertOk();
+        $this->assertDatabaseHas('books', ['id' => $book->id, 'quantity' => 1]);
+
+        $url = "/api/admin/orders/{$id}/payment-status";
+        $this->patchJson($url, ['payment_status' => 'rejected'])
+            ->assertOk()
+            ->assertJsonPath('data.payment_status', 'rejected')
+            ->assertJsonPath('data.status', 'cancelled');
+        $this->assertDatabaseHas('books', ['id' => $book->id, 'quantity' => 3]);
+
+        $this->patchJson($url, ['payment_status' => 'rejected'])->assertOk();
+        $this->assertDatabaseHas('books', ['id' => $book->id, 'quantity' => 3]);
+        $this->getJson('/api/admin/orders')->assertOk()->assertJsonCount(0, 'data');
     }
 
     private function payload(Book $book, array $override = []): array

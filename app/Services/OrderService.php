@@ -13,7 +13,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
-// كل منطق الطلبيات هنا: إنشاء، قوائم، تغيير الحالة (مع خصم المخزون)، تغيير حالة الدفع
+// كل منطق الطلبيات هنا: إنشاء، قوائم، تغيير الحالة والدفع مع تحديث المخزون
 class OrderService
 {
     // ينشئ الطلبية وبنودها بـ Transaction واحدة: إما كلها أو لا شيء
@@ -133,6 +133,8 @@ class OrderService
             if ($target === OrderStatus::Shipped) {
                 $this->deductStock($locked);
                 $locked->shipped_at = now();
+            } elseif ($target === OrderStatus::Returned) {
+                $this->restoreStock($locked);
             }
 
             $locked->status = $target;
@@ -145,11 +147,25 @@ class OrderService
     // صاحب المكتبة يحدد مدفوع/غير مدفوع/مرفوض. وقت الدفع يُسجَّل فقط عند "مدفوع"
     public function changePaymentStatus(Order $order, PaymentStatus $target): Order
     {
-        $order->payment_status = $target;
-        $order->paid_at = $target === PaymentStatus::Paid ? now() : null;
-        $order->save();
+        return DB::transaction(function () use ($order, $target) {
+            $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
 
-        return $order->load('items.book');
+            if ($target === PaymentStatus::Rejected) {
+                if (in_array($locked->status, [OrderStatus::Shipped, OrderStatus::Received], true)) {
+                    $this->restoreStock($locked);
+                }
+
+                if ($locked->status !== OrderStatus::Returned) {
+                    $locked->status = OrderStatus::Cancelled;
+                }
+            }
+
+            $locked->payment_status = $target;
+            $locked->paid_at = $target === PaymentStatus::Paid ? now() : null;
+            $locked->save();
+
+            return $locked->load('items.book');
+        });
     }
 
     // يُستدعى داخل Transaction تغيير الحالة فقط
@@ -177,6 +193,23 @@ class OrderService
 
         foreach ($order->items as $item) {
             $books[$item->book_id]->decrement('quantity', $item->quantity);
+        }
+    }
+
+    // يُستدعى داخل Transaction بعد تحقق انتقال مسموح خُصم فيه المخزون
+    private function restoreStock(Order $order): void
+    {
+        $order->loadMissing('items');
+
+        $books = Book::withTrashed()
+            ->whereIn('id', $order->items->pluck('book_id'))
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('id');
+
+        foreach ($order->items as $item) {
+            $books[$item->book_id]->increment('quantity', $item->quantity);
         }
     }
 }

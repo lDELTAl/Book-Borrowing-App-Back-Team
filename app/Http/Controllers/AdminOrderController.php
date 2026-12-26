@@ -54,6 +54,7 @@ class AdminOrderController extends Controller
 
         return ApiResponse::success([
             'order_id' => $order->id,
+            'status' => $order->status->key(),
             'payment_status' => $order->payment_status->key(),
             'paid_at' => $order->paid_at?->toIso8601ZuluString(),
             'updated_at' => $order->updated_at?->toIso8601ZuluString(),
