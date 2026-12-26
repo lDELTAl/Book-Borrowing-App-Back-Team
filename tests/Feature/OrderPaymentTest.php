@@ -68,6 +68,46 @@ class OrderPaymentTest extends TestCase
         }
     }
 
+    public function test_rejected_order_is_hidden_from_admin_but_remains_visible_to_borrower(): void
+    {
+        $book = $this->createBook();
+        $borrowerToken = $this->actAs(UserRole::Borrower, '0991111111');
+        $id = $this->postJson('/api/orders', $this->payload($book))->json('data.id');
+
+        $this->actAs(UserRole::Owner, '0992222222');
+        $this->patchJson("/api/admin/orders/{$id}/status", ['status' => 'cancelled'])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'cancelled');
+        $this->getJson('/api/admin/orders')->assertOk()->assertJsonCount(0, 'data');
+
+        $this->app['auth']->forgetGuards();
+        $this->withToken($borrowerToken);
+        $this->getJson('/api/orders/my')
+            ->assertOk()
+            ->assertJsonPath('data.0.status', 'cancelled');
+    }
+
+    public function test_returned_order_is_hidden_from_admin_and_borrower_lists(): void
+    {
+        $book = $this->createBook();
+        $borrowerToken = $this->actAs(UserRole::Borrower, '0991111111');
+        $id = $this->postJson('/api/orders', $this->payload($book))->json('data.id');
+
+        $this->actAs(UserRole::Owner, '0992222222');
+        $url = "/api/admin/orders/{$id}/status";
+        $this->patchJson($url, ['status' => 'sent'])->assertOk();
+        $this->patchJson($url, ['status' => 'received'])->assertOk();
+        $this->patchJson($url, ['status' => 'returned'])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'returned');
+
+        $this->getJson('/api/admin/orders')->assertOk()->assertJsonCount(0, 'data');
+
+        $this->app['auth']->forgetGuards();
+        $this->withToken($borrowerToken);
+        $this->getJson('/api/orders/my')->assertOk()->assertJsonCount(0, 'data');
+    }
+
     public function test_insufficient_stock_leaves_no_partial_order(): void
     {
         $book = $this->createBook();
@@ -106,7 +146,7 @@ class OrderPaymentTest extends TestCase
         ]);
     }
 
-    private function actAs(UserRole $role, string $phone): void
+    private function actAs(UserRole $role, string $phone): string
     {
         $user = new User;
         $user->forceFill([
@@ -118,6 +158,9 @@ class OrderPaymentTest extends TestCase
 
         // ننسى المستخدم السابق حتى يُقرأ التوكن الجديد
         $this->app['auth']->forgetGuards();
-        $this->withToken($user->createToken('test')->plainTextToken);
+        $token = $user->createToken('test')->plainTextToken;
+        $this->withToken($token);
+
+        return $token;
     }
 }

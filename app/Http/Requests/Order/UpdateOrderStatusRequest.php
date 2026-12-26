@@ -10,7 +10,7 @@ use Illuminate\Validation\Rule;
 // أما من يحق له أي انتقال، وهل الانتقال مسموح، فمنطق عمل يعيش في OrderService
 class UpdateOrderStatusRequest extends FormRequest
 {
-    private const ALLOWED = ['preparing', 'sent', 'received'];
+    private const ALLOWED = ['preparing', 'sent', 'received', 'cancelled', 'returned'];
 
     public function authorize(): bool
     {
@@ -27,7 +27,7 @@ class UpdateOrderStatusRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'status.in' => 'The status must be one of: preparing, sent, received',
+            'status.in' => 'The status must be one of: preparing, sent, received, cancelled, returned',
         ];
     }
 

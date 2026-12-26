@@ -83,6 +83,7 @@ class OrderService
     public function paginateForUser(User $user, int $limit): LengthAwarePaginator
     {
         return Order::where('user_id', $user->id)
+            ->where('status', '!=', OrderStatus::Returned->value)
             ->with('items.book')
             ->latest()
             ->orderByDesc('id')
@@ -94,6 +95,7 @@ class OrderService
     {
         return Order::query()
             ->with(['user', 'items.book'])
+            ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Returned->value])
             ->when($status, fn ($query) => $query->where('status', $status->value))
             ->latest()
             ->orderByDesc('id')
@@ -110,14 +112,17 @@ class OrderService
             abort(403, 'This action is unauthorized');
         }
 
-        return DB::transaction(function () use ($order, $target) {
+        return DB::transaction(function () use ($order, $target, $asAdmin) {
             // نقفل صف الطلبية ونقرأ حالتها من القاعدة (لا من الكائن القديم)
             // فلو ضغط المالك الزر مرتين معاً ينجح الأول فقط، ولا يُخصم المخزون مرتين
             $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
 
             $allowed = match ($locked->status) {
-                OrderStatus::Preparing => [OrderStatus::Shipped],
+                OrderStatus::Preparing => $asAdmin
+                    ? [OrderStatus::Shipped, OrderStatus::Cancelled]
+                    : [OrderStatus::Shipped],
                 OrderStatus::Shipped => [OrderStatus::Received],
+                OrderStatus::Received => $asAdmin ? [OrderStatus::Returned] : [],
                 default => [],
             };
 
